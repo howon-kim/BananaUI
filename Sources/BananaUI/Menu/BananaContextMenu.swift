@@ -53,11 +53,11 @@ public struct BananaMenuDivider: View {
 }
 
 public struct BananaMenuAction {
-    let title: String
-    let symbol: String
-    var destructive = false
-    var enabled = true
-    let action: () -> Void
+    public let title: String
+    public let symbol: String
+    public var destructive = false
+    public var enabled = true
+    public let action: () -> Void
 
     public init(
         title: String, symbol: String, destructive: Bool = false, enabled: Bool = true,

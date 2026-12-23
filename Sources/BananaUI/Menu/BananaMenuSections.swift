@@ -60,17 +60,17 @@ public enum BananaMenuCommand {
 }
 
 public struct BananaMenuChoice {
-    let title: String
-    var symbol: String? = nil
+    public let title: String
+    public var symbol: String? = nil
     /// The day of the month, in place of a symbol.
-    var number: String? = nil
+    public var number: String? = nil
     /// Shown in place of a title too long for its column, such as the weekday.
-    var caption: String? = nil
+    public var caption: String? = nil
     /// The exact outcome, such as the date.
-    var help = ""
-    var isSelected = false
-    var enabled = true
-    let command: BananaMenuCommand
+    public var help = ""
+    public var isSelected = false
+    public var enabled = true
+    public let command: BananaMenuCommand
 
     public init(
         title: String, symbol: String? = nil, number: String? = nil, caption: String? = nil,
@@ -89,12 +89,12 @@ public struct BananaMenuChoice {
 }
 
 public struct BananaMenuRow {
-    let title: String
-    let symbol: String
-    var value: String? = nil
-    var valueColor: Color? = nil
-    var enabled = true
-    let command: BananaMenuCommand
+    public let title: String
+    public let symbol: String
+    public var value: String? = nil
+    public var valueColor: Color? = nil
+    public var enabled = true
+    public let command: BananaMenuCommand
 
     public init(
         title: String, symbol: String, value: String? = nil, valueColor: Color? = nil, enabled: Bool = true,
