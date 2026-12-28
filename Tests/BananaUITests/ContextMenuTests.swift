@@ -151,7 +151,7 @@ final class ContextMenuTests: XCTestCase {
             .init(id: "\(index)", title: "Group \(index)", color: .orange, isSelected: false) { self.actions.append("group-\(index)") }
         })
         let sections: [BananaMenuSection] = [
-            .actions([.init(title: "Select All", symbol: "checkmark") {}, .init(title: "Clear", symbol: "xmark") {}]),
+            .actions([.init(title: "Select All", symbol: "checkmark") { self.actions.append("all") }, .init(title: "Clear", symbol: "xmark") {}]),
             .rows([.init(title: "Move to Group", symbol: "arrow.right.square", command: .open(page))])
         ]
         let row = BananaMenuMetrics.rowHeight, line = BananaMenuMetrics.dividerHeight, inset = BananaMenuMetrics.inset
@@ -172,11 +172,16 @@ final class ContextMenuTests: XCTestCase {
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }
         try await settle()
-        try await click(150, inset + row * 2.5 + line, in: window)
+        for x in [3, 150, BananaMenuMetrics.width - 3] { try await click(x, inset + row / 2, in: window) }
+        XCTAssertEqual(actions, ["all", "all", "all"])
+        actions = []
+        try await click(3, inset + row * 2.5 + line, in: window)
         try await settle()
         try snapshot(window, "own-window")
-        try await click(150, height - inset - row / 2, in: window)
-        XCTAssertEqual(actions, ["group-2"])
+        // Rows reach the menu's edges, past their highlight.
+        try await click(3, height - inset - row / 2, in: window)
+        try await click(BananaMenuMetrics.width - 3, height - inset - row * 1.5, in: window)
+        XCTAssertEqual(actions, ["group-2", "group-1"])
     }
 
     func testSubmenuStaysInside() {

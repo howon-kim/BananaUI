@@ -43,7 +43,7 @@ private struct BananaContextMenuHost: ViewModifier {
         presentation.open = { point, accent, sections in
             guard enabled, sections.contains(where: { !$0.isEmpty }) else { return }
             onOpen()
-            withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.86)) {
+            withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 1)) {
                 request = Request(point: point, accent: accent, sections: sections)
             }
         }

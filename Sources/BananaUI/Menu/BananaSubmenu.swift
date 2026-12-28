@@ -98,6 +98,8 @@ struct BananaSubmenuLayer: View {
                 Button(action: back) { Color.clear.contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                     .accessibilityHidden(true)
+                    // Gone at once, so the row under the pointer lights up while the page still folds.
+                    .transition(.identity)
             }
             if let submenu, let source = sources[submenu.source] {
                 let rowMidY = proxy[source].midY
@@ -146,10 +148,15 @@ private struct BananaSubmenuPanel: ViewModifier, Animatable {
                 .padding(BananaMenuMetrics.inset)
             }
             .clipShape(shape)
-            .background(card.opacity(0.72), in: shape)
+            // Solid while it is only a title, so the row underneath doesn't glow through the glass.
+            .background(card.opacity(max(0.72, 1 - shown * 0.56)), in: shape)
             .modifier(BananaMenuSurface(shape: shape, accent: accent, card: card))
             .contentShape(shape)
-            .opacity(min(1, shown * 4))
+            // Brief: at 0 this looks like the row already, and glass changes colour as it fades.
+            .opacity(min(1, shown * 8))
+            // Folding hands the pointer back before the row shows again; otherwise its
+            // highlight comes on late and reads as a flicker.
+            .allowsHitTesting(progress > 0.5)
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
         }
@@ -164,22 +171,38 @@ private struct BananaSubmenuPanel: ViewModifier, Animatable {
                         .foregroundStyle(accent)
                         .frame(width: 18)
                 }
+                // From the row's weight to a title's, and back to the row's as it folds.
                 Text(submenu.page.title)
                     .font(.bananaMenu(12.5, weight: .semibold))
                     .lineLimit(1)
+                    .opacity(progress)
+                    .overlay(alignment: .leading) {
+                        Text(submenu.page.title)
+                            .font(.bananaMenu(12.5, weight: .medium))
+                            .lineLimit(1)
+                            .opacity(1 - progress)
+                            .accessibilityHidden(true)
+                    }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(90 * progress))
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 8 + BananaMenuMetrics.inset)
             .frame(height: BananaMenuMetrics.rowHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(BananaMenuRowStyle(tint: accent))
+        // It sits under the pointer as it appears, where a highlight reads as a flash.
+        .buttonStyle(BananaSubmenuTitleStyle())
+        .bananaMenuFullWidth()
         .accessibilityHint(BananaMenuTheme.current.backLabel)
     }
+}
+
+/// Shows no press: the plain style dims the title for a moment as it folds.
+private struct BananaSubmenuTitleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
 /// Takes the menu's size and lets the panel reach past it, so the menu stays put.

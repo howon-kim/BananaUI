@@ -35,7 +35,7 @@ public struct BananaContextMenu<Content: View>: View {
             .scaleEffect(submenu == nil || reduceMotion ? 1 : 0.97)
             .overlayPreferenceValue(BananaSubmenuSourceKey.self) { sources in
                 BananaSubmenuLayer(submenu: submenu, sources: sources, accent: accent, card: card) {
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.92)) { submenu = nil }
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 1)) { submenu = nil }
                 }
             }
             // Without a host's bounds, as in a popover, a taller page needs its room here.
@@ -185,7 +185,8 @@ public struct BananaMenuRowButton: View {
             .frame(height: BananaMenuMetrics.rowHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(BananaMenuRowStyle(tint: tint))
+        .buttonStyle(BananaMenuRowStyle(tint: tint, reachesEdges: true))
+        .bananaMenuFullWidth()
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -250,16 +251,24 @@ public struct BananaMenuOption: View {
             .frame(height: 28)
             .contentShape(Rectangle())
         }
-        .buttonStyle(BananaMenuRowStyle(tint: accent))
+        .buttonStyle(BananaMenuRowStyle(tint: accent, reachesEdges: true))
+        .bananaMenuFullWidth()
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.42)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
+extension View {
+    /// Lets a row, or a list of them, reach past the menu's inset to its edges.
+    func bananaMenuFullWidth() -> some View { padding(.horizontal, -BananaMenuMetrics.inset) }
+}
+
 /// A rounded accent highlight on hover or press.
 struct BananaMenuRowStyle: ButtonStyle {
     let tint: Color
+    /// Takes clicks past the highlight, up to the menu's edges. Goes with `bananaMenuFullWidth`.
+    var reachesEdges = false
     @State private var isHovered = false
 
     func makeBody(configuration: Configuration) -> some View {
@@ -268,7 +277,10 @@ struct BananaMenuRowStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(tint.opacity(configuration.isPressed ? 0.16 : isHovered ? 0.09 : 0))
             }
+            .padding(.horizontal, reachesEdges ? BananaMenuMetrics.inset : 0)
+            .contentShape(Rectangle())
             .animation(.easeOut(duration: 0.1), value: isHovered)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
             .onHover { isHovered = $0 }
     }
 }

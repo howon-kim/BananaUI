@@ -176,9 +176,11 @@ public struct BananaMenuPage {
                         }
                     }
                 }
+                .padding(.horizontal, BananaMenuMetrics.inset)
             }
             .bouncesOnlyWhenScrollable()
-            .frame(height: listHeight))
+            .frame(height: listHeight)
+            .bananaMenuFullWidth())
         }
     }
 
@@ -228,7 +230,7 @@ public struct BananaMenuSections: View {
             close()
             action()
         case .open(let next):
-            withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82)) {
+            withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 1)) {
                 submenu?.wrappedValue = BananaSubmenu(source: source, symbol: symbol, page: next, close: close)
             }
         }
