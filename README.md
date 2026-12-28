@@ -1,6 +1,6 @@
 # BananaUI
 
-바나나 앱들이 함께 쓰는 SwiftUI 부품입니다. 지금은 컨텍스트 메뉴만 있습니다. 두 앱 이상이 실제로 쓰는 것만 넣습니다.
+바나나 앱들이 함께 쓰는 SwiftUI 부품입니다. 컨텍스트 메뉴와 드랍다운 메뉴를 제공합니다. 두 앱 이상이 실제로 쓰는 것만 넣습니다.
 
 - macOS 13, iOS 17 이상. macOS·iOS 26부터는 Liquid Glass, 그 전에는 그림자 있는 카드로 그립니다.
 - 우클릭 처리(`bananaContextMenu`, `bananaContextMenuHost`)는 macOS 전용입니다.
@@ -44,6 +44,41 @@ RowView(item)
 ```
 
 호스트가 없으면 같은 메뉴가 팝오버로 열립니다.
+
+## 드랍다운 메뉴
+
+버튼이나 상단 상태 막대를 좌클릭해 아래(공간이 없으면 위)로 여는 메뉴입니다. `.bananaContextMenuHost()` 안에 두면 같은 유리판 오버레이로 열리고, 호스트가 없으면 팝오버로 열립니다.
+
+```swift
+BananaDropdownMenu(accent: accent, width: 276, alignment: .trailing, sections: {
+    [
+        .header(.init(
+            title: session.title,
+            subtitle: session.directory,
+            symbol: "sparkle",
+            badge: "running",
+            badgeColor: .green,
+            monospacedSubtitle: true,
+            subtitleAction: copyPath
+        )),
+        .meters([
+            .init(title: "5-hour", detail: "1h 39m 후 초기화", value: "29%", progress: 0.29, tint: accent),
+            .init(title: "Weekly", detail: "6d 4h 후 초기화", value: "89%", progress: 0.89)
+        ]),
+        .rows([
+            .init(title: "프로세스", symbol: "cpu", value: "14% · 331 MB", command: .open(.details(
+                title: "프로세스 (10)",
+                processes.map { .init(id: $0.id, title: $0.name, value: $0.summary, color: $0.dot, monospacedTitle: true) },
+                footer: "+ 6 idle"
+            ))),
+            .init(title: "작업 경로 복사", symbol: "doc.on.doc", value: "⌘C", command: .perform(copyPath))
+        ]),
+        .actions([.init(title: "세션 종료", symbol: "xmark.circle", destructive: true, action: close)])
+    ]
+}) { isOpen in
+    MetricsStrip(isHighlighted: isOpen)
+}
+```
 
 ## "…" 메뉴
 

@@ -8,16 +8,17 @@ import AppKit
 ///
 /// One object for the host's lifetime: a new closure in the environment on each
 /// redraw would redraw every row that has a menu.
-private final class BananaMenuPresentation {
+final class BananaMenuPresentation {
     let coordinateSpace = UUID()
     var open: (CGPoint?, Color, [BananaMenuSection]) -> Void = { _, _, _ in }
+    var openDropdown: (CGRect, CGFloat, HorizontalAlignment, CGFloat, Color, [BananaMenuSection], @escaping () -> Void) -> Void = { _, _, _, _, _, _, _ in }
 }
 
 private struct BananaMenuPresentationKey: EnvironmentKey {
     static let defaultValue: BananaMenuPresentation? = nil
 }
 
-private extension EnvironmentValues {
+extension EnvironmentValues {
     var bananaMenuPresentation: BananaMenuPresentation? {
         get { self[BananaMenuPresentationKey.self] }
         set { self[BananaMenuPresentationKey.self] = newValue }
@@ -33,19 +34,25 @@ private struct BananaContextMenuHost: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct Request: Identifiable {
+        enum Origin {
+            case point(CGPoint?)
+            case anchor(CGRect, HorizontalAlignment, CGFloat)
+        }
+
         let id = UUID()
-        let point: CGPoint?
+        let origin: Origin
+        let width: CGFloat
         let accent: Color
         let sections: [BananaMenuSection]
+        let onDismiss: () -> Void
     }
 
     func body(content: Content) -> some View {
         presentation.open = { point, accent, sections in
-            guard enabled, sections.contains(where: { !$0.isEmpty }) else { return }
-            onOpen()
-            withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 1)) {
-                request = Request(point: point, accent: accent, sections: sections)
-            }
+            present(origin: .point(point), width: BananaMenuMetrics.width, accent: accent, sections: sections, onDismiss: {})
+        }
+        presentation.openDropdown = { anchor, width, alignment, gap, accent, sections, onDismiss in
+            present(origin: .anchor(anchor, alignment, gap), width: width, accent: accent, sections: sections, onDismiss: onDismiss)
         }
         return content
             .environment(\.bananaMenuPresentation, presentation)
@@ -53,12 +60,10 @@ private struct BananaContextMenuHost: ViewModifier {
             .overlay {
                 if enabled, let request {
                     GeometryReader { proxy in
-                        let width = min(BananaMenuMetrics.width, max(0, proxy.size.width - 16))
+                        let width = min(request.width, max(0, proxy.size.width - 16))
                         let height = BananaMenuSection.maximumHeight(for: request.sections)
-                        let placement = BananaMenuPlacement.resolve(
-                            clickPoint: request.point ?? CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2),
-                            menuSize: CGSize(width: width, height: height), containerSize: proxy.size
-                        )
+                        let placement = resolvePlacement(for: request.origin, menuSize: CGSize(width: width, height: height),
+                                                         containerSize: proxy.size)
                         ZStack(alignment: placement.alignment) {
                             BananaMenuBackdrop(onDismiss: dismiss)
                             BananaContextMenu(width: width, accent: request.accent,
@@ -83,11 +88,48 @@ private struct BananaContextMenuHost: ViewModifier {
                 if !enabled { dismiss() }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in dismiss() }
-            .onDisappear { request = nil }
+            .onDisappear { clearRequest() }
+    }
+
+    private func present(origin: Request.Origin, width: CGFloat, accent: Color,
+                         sections: [BananaMenuSection], onDismiss: @escaping () -> Void) {
+        guard enabled, sections.contains(where: { !$0.isEmpty }) else {
+            onDismiss()
+            return
+        }
+        let previousDismiss = request?.onDismiss
+        onOpen()
+        withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 1)) {
+            request = Request(origin: origin, width: width, accent: accent, sections: sections, onDismiss: onDismiss)
+        }
+        previousDismiss?()
+    }
+
+    private func resolvePlacement(for origin: Request.Origin, menuSize: CGSize, containerSize: CGSize) -> BananaMenuPlacement {
+        switch origin {
+        case .point(let point):
+            return BananaMenuPlacement.resolve(
+                clickPoint: point ?? CGPoint(x: containerSize.width / 2, y: containerSize.height / 2),
+                menuSize: menuSize, containerSize: containerSize
+            )
+        case .anchor(let rect, let alignment, let gap):
+            return BananaMenuPlacement.resolve(
+                anchor: rect, menuSize: menuSize, containerSize: containerSize,
+                alignment: alignment, gap: gap
+            )
+        }
     }
 
     private func dismiss() {
+        let onDismiss = request?.onDismiss
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { request = nil }
+        onDismiss?()
+    }
+
+    private func clearRequest() {
+        let onDismiss = request?.onDismiss
+        request = nil
+        onDismiss?()
     }
 }
 

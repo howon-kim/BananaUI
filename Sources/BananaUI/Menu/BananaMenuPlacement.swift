@@ -54,4 +54,45 @@ public struct BananaMenuPlacement: Equatable {
         return Self(leadingPadding: leading, verticalPadding: vertical,
                     opensLeft: opensLeft, opensUp: opensUp)
     }
+
+    /// Computes container-clamped placement for a dropdown menu anchored to a trigger's frame.
+    /// Prefers opening below the anchor and flips above when there is not enough room below.
+    public static func resolve(
+        anchor: CGRect,
+        menuSize: CGSize,
+        containerSize: CGSize,
+        alignment: HorizontalAlignment = .leading,
+        gap: CGFloat = 6,
+        margin: CGFloat = 8
+    ) -> Self {
+        let maxLeading = max(margin, containerSize.width - menuSize.width - margin)
+        let rawLeading: CGFloat
+        switch alignment {
+        case .trailing:
+            rawLeading = anchor.maxX - menuSize.width
+        case .center:
+            rawLeading = anchor.midX - menuSize.width / 2
+        default:
+            rawLeading = anchor.minX
+        }
+        let leading = min(maxLeading, max(margin, rawLeading))
+        let opensLeft = alignment == .trailing || (alignment != .center && leading < anchor.minX)
+
+        let maxVertical = max(margin, containerSize.height - menuSize.height - margin)
+        let spaceBelow = containerSize.height - margin - (anchor.maxY + gap)
+        let spaceAbove = (anchor.minY - gap) - margin
+        let opensUp: Bool
+        if spaceBelow >= menuSize.height {
+            opensUp = false
+        } else if spaceAbove >= menuSize.height {
+            opensUp = true
+        } else {
+            opensUp = spaceAbove > spaceBelow
+        }
+        let rawVertical = opensUp ? (containerSize.height - (anchor.minY - gap)) : (anchor.maxY + gap)
+        let vertical = min(maxVertical, max(margin, rawVertical))
+
+        return Self(leadingPadding: leading, verticalPadding: vertical,
+                    opensLeft: opensLeft, opensUp: opensUp)
+    }
 }

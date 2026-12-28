@@ -70,16 +70,18 @@ public struct BananaMenuDivider: View {
 public struct BananaMenuAction {
     public let title: String
     public let symbol: String
+    public var value: String? = nil
     public var destructive = false
     public var enabled = true
     public let action: () -> Void
 
     public init(
-        title: String, symbol: String, destructive: Bool = false, enabled: Bool = true,
+        title: String, symbol: String, value: String? = nil, destructive: Bool = false, enabled: Bool = true,
         action: @escaping () -> Void
     ) {
         self.title = title
         self.symbol = symbol
+        self.value = value
         self.destructive = destructive
         self.enabled = enabled
         self.action = action
@@ -114,7 +116,7 @@ public struct BananaMenuActions: View {
     private func rows(_ items: [BananaMenuAction]) -> some View {
         ForEach(items.indices, id: \.self) { index in
             let item = items[index]
-            BananaMenuRowButton(title: item.title, symbol: item.symbol, destructive: item.destructive,
+            BananaMenuRowButton(title: item.title, symbol: item.symbol, value: item.value, destructive: item.destructive,
                                 accent: accent, action: item.action)
                 .disabled(!item.enabled)
                 .opacity(item.enabled ? 1 : 0.42)

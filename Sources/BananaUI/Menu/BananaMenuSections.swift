@@ -1,7 +1,11 @@
 import SwiftUI
 
-/// The parts of a right-click menu, from top to bottom.
+/// The parts of a menu, from top to bottom.
 public enum BananaMenuSection {
+    /// A compact identity block at the top of a menu, with optional subtitle and status badge.
+    case header(BananaMenuHeader)
+    /// Labelled progress gauges, such as usage quotas or resource bars.
+    case meters([BananaMenuMeter])
     case actions([BananaMenuAction])
     /// Days to move something to; one that opens a page sits beside the title.
     case days(title: String, [BananaMenuChoice])
@@ -11,6 +15,8 @@ public enum BananaMenuSection {
 
     public var isEmpty: Bool {
         switch self {
+        case .header(let header): header.isEmpty
+        case .meters(let items): items.isEmpty
         case .actions(let items): items.isEmpty
         case .days(_, let items): items.isEmpty
         case .options(_, _, let items): items.isEmpty
@@ -20,6 +26,8 @@ public enum BananaMenuSection {
 
     fileprivate var height: CGFloat {
         switch self {
+        case .header(let header): header.height
+        case .meters(let items): BananaMenuMeters.height(for: items)
         case .actions(let items): BananaMenuActions.height(for: items)
         case .days: BananaMenuDays.height
         case .options: 34
@@ -34,7 +42,7 @@ public enum BananaMenuSection {
 
     fileprivate var pages: [BananaMenuPage] {
         switch self {
-        case .actions, .options: []
+        case .header, .meters, .actions, .options: []
         case .days(_, let items): items.compactMap(\.command.page)
         case .rows(let items): items.compactMap(\.command.page)
         }
@@ -64,13 +72,77 @@ public enum BananaMenuSection {
     /// Pages with the middle of the row that opens each, from the section's top.
     private var pageRows: [(CGFloat, BananaMenuPage)] {
         switch self {
-        case .actions, .options: []
+        case .header, .meters, .actions, .options: []
         case .days: pages.map { (12, $0) }
         case .rows(let items):
             items.enumerated().compactMap { index, item in
                 item.command.page.map { ((CGFloat(index) + 0.5) * BananaMenuMetrics.rowHeight, $0) }
             }
         }
+    }
+}
+
+/// Top identity header for a menu: optional symbol, title, optional subtitle (clickable), and status badge.
+public struct BananaMenuHeader {
+    public let title: String
+    public var subtitle: String? = nil
+    public var symbol: String? = nil
+    public var badge: String? = nil
+    public var badgeColor: Color? = nil
+    public var monospacedSubtitle: Bool = false
+    public var subtitleAction: (() -> Void)? = nil
+
+    public init(
+        title: String,
+        subtitle: String? = nil,
+        symbol: String? = nil,
+        badge: String? = nil,
+        badgeColor: Color? = nil,
+        monospacedSubtitle: Bool = false,
+        subtitleAction: (() -> Void)? = nil
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.symbol = symbol
+        self.badge = badge
+        self.badgeColor = badgeColor
+        self.monospacedSubtitle = monospacedSubtitle
+        self.subtitleAction = subtitleAction
+    }
+
+    var isEmpty: Bool {
+        title.isEmpty && (subtitle?.isEmpty ?? true) && (badge?.isEmpty ?? true)
+    }
+
+    var hasSecondLine: Bool {
+        subtitle != nil || badge != nil
+    }
+
+    var height: CGFloat {
+        hasSecondLine ? 46 : 30
+    }
+}
+
+/// One progress meter row: title, optional reset/detail caption, trailing value, and fill fraction (0...1).
+public struct BananaMenuMeter {
+    public let title: String
+    public var detail: String? = nil
+    public let value: String
+    public let progress: Double
+    public var tint: Color? = nil
+
+    public init(
+        title: String,
+        detail: String? = nil,
+        value: String,
+        progress: Double,
+        tint: Color? = nil
+    ) {
+        self.title = title
+        self.detail = detail
+        self.value = value
+        self.progress = progress
+        self.tint = tint
     }
 }
 
@@ -184,6 +256,68 @@ public struct BananaMenuPage {
         }
     }
 
+    public struct Detail: Identifiable {
+        public let id: String
+        public let title: String
+        public var value: String? = nil
+        public var color: Color? = nil
+        public var monospacedTitle: Bool = false
+        public var action: (() -> Void)? = nil
+
+        public init(
+            id: String,
+            title: String,
+            value: String? = nil,
+            color: Color? = nil,
+            monospacedTitle: Bool = false,
+            action: (() -> Void)? = nil
+        ) {
+            self.id = id
+            self.title = title
+            self.value = value
+            self.color = color
+            self.monospacedTitle = monospacedTitle
+            self.action = action
+        }
+    }
+
+    #if os(iOS)
+    private static let detailRowHeight: CGFloat = 36
+    #else
+    private static let detailRowHeight: CGFloat = 26
+    #endif
+    private static let detailFooterHeight: CGFloat = 22
+
+    /// A list of labelled values, such as running processes. Long ones scroll.
+    public static func details(title: String, _ details: [Detail], footer: String? = nil) -> BananaMenuPage {
+        let footerSpace = footer == nil ? 0 : detailFooterHeight
+        let listHeight = min(CGFloat(details.count) * detailRowHeight + footerSpace, 270)
+        return BananaMenuPage(title: title, height: listHeight + 36) { accent, close in
+            AnyView(ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(details) { detail in
+                        BananaMenuDetailRow(detail: detail, height: detailRowHeight, accent: accent) {
+                            close()
+                            detail.action?()
+                        }
+                    }
+                    if let footer {
+                        Text(footer)
+                            .font(.bananaMenu(11))
+                            .foregroundStyle(.tertiary)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.horizontal, 8)
+                            .frame(height: detailFooterHeight)
+                    }
+                }
+                .padding(.horizontal, BananaMenuMetrics.inset)
+            }
+            .bouncesOnlyWhenScrollable()
+            .frame(height: listHeight)
+            .bananaMenuFullWidth())
+        }
+    }
+
     /// `height` is the content's height plus 36 for the title.
     public init(title: String, height: CGFloat, content: @escaping (Color, @escaping () -> Void) -> AnyView) {
         self.title = title
@@ -239,9 +373,14 @@ public struct BananaMenuSections: View {
     @ViewBuilder
     private func section(_ section: BananaMenuSection, id: String) -> some View {
         switch section {
+        case .header(let header):
+            BananaMenuHeaderView(header: header, accent: accent)
+        case .meters(let items):
+            BananaMenuMeters(meters: items)
         case .actions(let items):
             BananaMenuActions(actions: items.map { item in
-                BananaMenuAction(title: item.title, symbol: item.symbol, destructive: item.destructive, enabled: item.enabled) {
+                BananaMenuAction(title: item.title, symbol: item.symbol, value: item.value,
+                                 destructive: item.destructive, enabled: item.enabled) {
                     run(.perform(item.action))
                 }
             }, accent: accent)
@@ -388,5 +527,167 @@ private struct BananaMenuOptionSegment: View {
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.1), value: isHovered)
         .accessibilityAddTraits(choice.isSelected ? .isSelected : [])
+    }
+}
+
+private struct BananaMenuHeaderView: View {
+    let header: BananaMenuHeader
+    let accent: Color
+    @State private var isSubtitleHovered = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 9) {
+            if let symbol = header.symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 18, height: 17)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(header.title)
+                    .font(.bananaMenu(12.5, weight: .semibold))
+                    .foregroundStyle(Color.primary)
+                    .lineLimit(1)
+                if header.hasSecondLine {
+                    HStack(spacing: 6) {
+                        if let subtitle = header.subtitle {
+                            subtitleView(subtitle)
+                        }
+                        Spacer(minLength: 4)
+                        if let badge = header.badge {
+                            let badgeTint = header.badgeColor ?? accent
+                            HStack(spacing: 4) {
+                                Circle()
+                                    .fill(badgeTint)
+                                    .frame(width: 5.5, height: 5.5)
+                                Text(badge)
+                                    .font(.bananaMenu(10.5, weight: .semibold))
+                                    .foregroundStyle(badgeTint)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(badgeTint.opacity(0.14), in: Capsule())
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, minHeight: header.height, maxHeight: header.height, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func subtitleView(_ text: String) -> some View {
+        let label = Text(text)
+            .font(header.monospacedSubtitle ? .system(size: 11, design: .monospaced) : .bananaMenu(11.5))
+            .foregroundStyle(isSubtitleHovered ? Color.primary : Color.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+        if let action = header.subtitleAction {
+            Button(action: action) { label }
+                .buttonStyle(.plain)
+                .onHover { isSubtitleHovered = $0 }
+        } else {
+            label
+        }
+    }
+}
+
+private struct BananaMenuMeters: View {
+    static let rowHeight: CGFloat = 30
+    static let rowSpacing: CGFloat = 8
+    static let verticalPadding: CGFloat = 2
+
+    static func height(for meters: [BananaMenuMeter]) -> CGFloat {
+        guard !meters.isEmpty else { return 0 }
+        return CGFloat(meters.count) * rowHeight + CGFloat(meters.count - 1) * rowSpacing + verticalPadding * 2
+    }
+
+    let meters: [BananaMenuMeter]
+
+    var body: some View {
+        VStack(spacing: Self.rowSpacing) {
+            ForEach(meters.indices, id: \.self) { index in
+                let meter = meters[index]
+                VStack(spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(meter.title)
+                            .font(.bananaMenu(11.5, weight: .semibold))
+                            .foregroundStyle(Color.primary)
+                            .lineLimit(1)
+                        if let detail = meter.detail {
+                            Text(detail)
+                                .font(.bananaMenu(11))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Text(meter.value)
+                            .font(.bananaMenu(11.5, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(meter.tint ?? Color.primary)
+                            .lineLimit(1)
+                    }
+                    GeometryReader { proxy in
+                        let clamped = min(1, max(0, meter.progress))
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.primary.opacity(0.10))
+                            Capsule()
+                                .fill(meter.tint ?? Color.primary.opacity(0.82))
+                                .frame(width: clamped > 0 ? max(4.5, proxy.size.width * clamped) : 0)
+                        }
+                    }
+                    .frame(height: 4.5)
+                }
+                .frame(height: Self.rowHeight, alignment: .center)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(meter.title)
+                .accessibilityValue(meter.detail.map { "\(meter.value), \($0)" } ?? meter.value)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, Self.verticalPadding)
+    }
+}
+
+private struct BananaMenuDetailRow: View {
+    let detail: BananaMenuPage.Detail
+    let height: CGFloat
+    let accent: Color
+    let onTap: () -> Void
+
+    var body: some View {
+        let rowContent = HStack(spacing: 9) {
+            if let color = detail.color {
+                Circle()
+                    .fill(color)
+                    .frame(width: 7.5, height: 7.5)
+                    .frame(width: 18)
+            }
+            Text(detail.title)
+                .font(detail.monospacedTitle ? .system(size: 11.5, weight: .medium, design: .monospaced) : .bananaMenu(12, weight: .medium))
+                .foregroundStyle(Color.primary)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            if let value = detail.value {
+                Text(value)
+                    .font(.bananaMenu(11.5))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: height)
+        .contentShape(Rectangle())
+
+        if detail.action != nil {
+            Button(action: onTap) { rowContent }
+                .buttonStyle(BananaMenuRowStyle(tint: accent, reachesEdges: true))
+                .bananaMenuFullWidth()
+        } else {
+            rowContent
+        }
     }
 }

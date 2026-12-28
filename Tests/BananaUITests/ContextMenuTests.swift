@@ -219,6 +219,146 @@ final class ContextMenuTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(place(2, 120).leadingPadding, 8)
     }
 
+    func testDropdownPlacementAnchorsBelowAndFlipsAbove() {
+        let menu = CGSize(width: 276, height: 220), panel = CGSize(width: 480, height: 540)
+        let topTrigger = CGRect(x: 160, y: 12, width: 180, height: 34)
+        let trailing = BananaMenuPlacement.resolve(anchor: topTrigger, menuSize: menu, containerSize: panel,
+                                                   alignment: .trailing, gap: 6, margin: 8)
+        XCTAssertFalse(trailing.opensUp)
+        XCTAssertTrue(trailing.opensLeft)
+        XCTAssertEqual(trailing.leadingPadding, topTrigger.maxX - menu.width)
+        XCTAssertEqual(trailing.verticalPadding, topTrigger.maxY + 6)
+
+        let clampedLeft = BananaMenuPlacement.resolve(anchor: CGRect(x: 20, y: 12, width: 80, height: 30),
+                                                      menuSize: menu, containerSize: panel, alignment: .trailing)
+        XCTAssertEqual(clampedLeft.leadingPadding, 8)
+
+        let bottomTrigger = CGRect(x: 120, y: 480, width: 120, height: 32)
+        let flipped = BananaMenuPlacement.resolve(anchor: bottomTrigger, menuSize: menu, containerSize: panel,
+                                                  alignment: .leading, gap: 6, margin: 8)
+        XCTAssertTrue(flipped.opensUp)
+        XCTAssertEqual(flipped.verticalPadding, panel.height - (bottomTrigger.minY - 6))
+    }
+
+    func testHeaderMetersAndDetailsHeights() {
+        let row = BananaMenuMetrics.rowHeight, line = BananaMenuMetrics.dividerHeight, inset = BananaMenuMetrics.inset * 2
+        let header = BananaMenuHeader(title: "Session", subtitle: "~/repo", badge: "running")
+        let meters = [
+            BananaMenuMeter(title: "5-hour", detail: "1h 39m", value: "29%", progress: 0.29),
+            BananaMenuMeter(title: "Weekly", detail: "6d 4h", value: "89%", progress: 0.89)
+        ]
+        let details = BananaMenuPage.details(title: "Processes", [
+            .init(id: "1", title: "claude", value: "8.2% · 184 MB", color: .orange, monospacedTitle: true),
+            .init(id: "2", title: "node", value: "3.4% · 89 MB", color: .gray, monospacedTitle: true)
+        ], footer: "+ 6 idle")
+        let sections: [BananaMenuSection] = [
+            .header(header),
+            .meters(meters),
+            .rows([.init(title: "Processes", symbol: "cpu", value: "14%", command: .open(details))]),
+            .actions([.init(title: "Close", symbol: "xmark.circle", destructive: true) {}])
+        ]
+        // header (46) + meters (72) + 1 row (30) + 1 action (30) + 3 dividers + inset*2
+        let expectedMain: CGFloat = 46 + 72 + row + row + line * 3 + inset
+        XCTAssertEqual(BananaMenuSection.maximumHeight(for: sections), expectedMain)
+        XCTAssertEqual(BananaMenuSection.maximumHeight(for: [.header(.init(title: "")), .meters([])]), inset,
+                       "Empty header and meters take no room")
+        XCTAssertGreaterThan(BananaMenuSection.unfoldedHeight(for: sections), expectedMain,
+                             "Details submenu below header and meters reserves room to unfold")
+    }
+
+    func testDropdownOpensUnfoldsDetailsAndDismisses() async throws {
+        let size = CGSize(width: 420, height: 520)
+        var openStates: [Bool] = []
+        let detailsPage = BananaMenuPage.details(title: "Processes (10)", [
+            .init(id: "claude", title: "claude", value: "8.2% · 184 MB", color: .orange, monospacedTitle: true) {
+                self.actions.append("inspect-claude")
+            },
+            .init(id: "node", title: "node", value: "3.4% · 89 MB", color: .gray, monospacedTitle: true)
+        ], footer: "+ 8 idle")
+
+        let content = ZStack(alignment: .topTrailing) {
+            Color(red: 0.12, green: 0.12, blue: 0.11)
+            BananaDropdownMenu(accent: .orange, width: 276, alignment: .trailing, gap: 6, sections: {
+                [
+                    .header(.init(
+                        title: "Fullscreen controls",
+                        subtitle: "~/Github/_iOS/livetranslate",
+                        symbol: "sparkle",
+                        badge: "running",
+                        badgeColor: .green,
+                        monospacedSubtitle: true,
+                        subtitleAction: { self.actions.append("copy-subtitle") }
+                    )),
+                    .meters([
+                        .init(title: "5-hour", detail: "1h 39m", value: "29%", progress: 0.29, tint: .orange),
+                        .init(title: "Weekly", detail: "6d 4h", value: "89%", progress: 0.89)
+                    ]),
+                    .rows([
+                        .init(title: "Processes", symbol: "cpu", value: "14% · 331 MB", command: .open(detailsPage)),
+                        .init(title: "Copy Path", symbol: "doc.on.doc", value: "⌘C", command: .perform { self.actions.append("copy-path") })
+                    ]),
+                    .actions([
+                        .init(title: "Close Session", symbol: "xmark.circle", destructive: true) { self.actions.append("close") }
+                    ])
+                ]
+            }) { isOpen in
+                Text("5h 29% · CPU 21%")
+                    .padding(.horizontal, 10)
+                    .frame(width: 160, height: 34)
+                    .background(isOpen ? Color.orange.opacity(0.2) : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                    .task(id: isOpen) { openStates.append(isOpen) }
+            }
+            .padding(.top, 12)
+            .padding(.trailing, 16)
+        }
+        .bananaContextMenuHost(onOpen: { self.opens += 1 })
+        .frame(width: size.width, height: size.height)
+
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: 80, y: 80), size: size),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: content)
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        try await settle()
+
+        // Open the dropdown by left-clicking the top-right trigger (x: 420-16-80 = 324, y: 12+17 = 29).
+        try await click(324, 29, in: window)
+        try await settle()
+        XCTAssertEqual(opens, 1)
+        XCTAssertEqual(openStates.last, true)
+        try snapshot(window, "dropdown")
+
+        // Menu top = 12 + 34 + 6 = 52; leading = 420 - 16 - 276 = 128.
+        let menuTop: CGFloat = 52
+        let menuX: CGFloat = 240
+        let inset = BananaMenuMetrics.inset
+        let line = BananaMenuMetrics.dividerHeight
+        let row = BananaMenuMetrics.rowHeight
+
+        // Unfold the Processes details submenu: header(46) + divider + meters(72) + divider + 0.5*row.
+        let processesY = menuTop + inset + 46 + line + 72 + line + row / 2
+        try await click(menuX, processesY, in: window)
+        try await settle()
+        try snapshot(window, "dropdown-details")
+
+        // Click the first detail row ("claude") inside the unfolded sheet.
+        let firstDetailY = processesY + row / 2 + line + 13
+        try await click(menuX, firstDetailY, in: window)
+        try await settle()
+        XCTAssertEqual(actions, ["inspect-claude"])
+        XCTAssertEqual(openStates.last, false, "Selecting a detail action closes the dropdown")
+
+        // Reopen and dismiss via outside click.
+        try await click(324, 29, in: window)
+        try await settle()
+        XCTAssertEqual(openStates.last, true)
+        try await click(30, 480, in: window)
+        try await settle()
+        XCTAssertEqual(openStates.last, false, "Clicking outside dismisses the dropdown")
+    }
+
     private func row(_ name: String) -> some View {
         Button(name) { self.actions.append(name + "-tap") }
             .frame(width: 150, height: 40)
