@@ -1,11 +1,15 @@
 import SwiftUI
 
-/// One sheet of glass for every menu, with hairlines between its groups.
+/// One sheet of glass for every menu, with hairlines between its groups. A page
+/// unfolds on a second sheet, from the row that opens it, while this one steps back.
 public struct BananaContextMenu<Content: View>: View {
     var width = BananaMenuMetrics.width
     let accent: Color
     let card: Color
     let content: Content
+    @State private var submenu: BananaSubmenu?
+    @Environment(\.bananaMenuBounds) private var bounds
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(width: CGFloat = BananaMenuMetrics.width, accent: Color, card: Color, @ViewBuilder content: () -> Content) {
         self.width = width
@@ -17,6 +21,8 @@ public struct BananaContextMenu<Content: View>: View {
     public var body: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         VStack(alignment: .leading, spacing: 0, content: { content })
+            .environment(\.bananaSubmenu, $submenu)
+            .opacity(submenu == nil ? 1 : 0.45)
             .padding(BananaMenuMetrics.inset)
             .frame(width: width, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -25,6 +31,15 @@ public struct BananaContextMenu<Content: View>: View {
             .modifier(BananaMenuSurface(shape: shape, accent: accent, card: card))
             .contentShape(Rectangle())
             .accessibilityElement(children: .contain)
+            .accessibilityHidden(submenu != nil)
+            .scaleEffect(submenu == nil || reduceMotion ? 1 : 0.97)
+            .overlayPreferenceValue(BananaSubmenuSourceKey.self) { sources in
+                BananaSubmenuLayer(submenu: submenu, sources: sources, accent: accent, card: card) {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.92)) { submenu = nil }
+                }
+            }
+            // Without a host's bounds, as in a popover, a taller page needs its room here.
+            .frame(minHeight: bounds == nil ? submenu?.page.panelHeight : nil, alignment: .top)
     }
 }
 
@@ -259,7 +274,7 @@ struct BananaMenuRowStyle: ButtonStyle {
 }
 
 /// Liquid Glass on OS 26, and a plain card with a shadow before it.
-private struct BananaMenuSurface<S: InsettableShape>: ViewModifier {
+struct BananaMenuSurface<S: InsettableShape>: ViewModifier {
     let shape: S
     let accent: Color
     let card: Color

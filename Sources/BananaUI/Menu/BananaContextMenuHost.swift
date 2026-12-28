@@ -67,12 +67,14 @@ private struct BananaContextMenuHost: ViewModifier {
                                                    card: BananaMenuTheme.current.card(colorScheme), close: dismiss)
                             }
                             .id(request.id)
+                            .environment(\.bananaMenuBounds, BananaMenuBounds(height: proxy.size.height))
                             .padding(.leading, placement.leadingPadding)
                             .padding(.top, placement.opensUp ? 0 : placement.verticalPadding)
                             .padding(.bottom, placement.opensUp ? placement.verticalPadding : 0)
                             .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: placement.scaleAnchor)))
                         }
                         .frame(width: proxy.size.width, height: proxy.size.height)
+                        .coordinateSpace(name: BananaMenuBounds.coordinateSpace)
                     }
                     .onExitCommand(perform: dismiss)
                 }

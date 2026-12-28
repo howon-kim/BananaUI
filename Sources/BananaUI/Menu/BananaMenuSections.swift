@@ -45,13 +45,13 @@ public enum BananaMenuSection {
         let shown = sections.filter { !$0.isEmpty }
         let main = shown.map(\.height).reduce(0, +)
             + CGFloat(shown.dropLast().filter(\.hasDivider).count) * BananaMenuMetrics.dividerHeight
-        return shown.flatMap(\.pages).map(\.height).reduce(main, max) + BananaMenuMetrics.inset * 2
+        return shown.flatMap(\.pages).map(\.panelHeight).reduce(main + BananaMenuMetrics.inset * 2, max)
     }
 }
 
 public enum BananaMenuCommand {
     case perform(() -> Void)
-    /// Replaces the menu's content, with a way back.
+    /// Unfolds a page over the menu, from the row that opens it.
     case open(BananaMenuPage)
 
     fileprivate var page: BananaMenuPage? {
@@ -113,6 +113,12 @@ public struct BananaMenuRow {
 public struct BananaMenuPage {
     let title: String
     let height: CGFloat
+
+    /// With its title row, hairline and insets. `height` counts 36 for the title.
+    var panelHeight: CGFloat {
+        height - 36 + BananaMenuMetrics.rowHeight + BananaMenuMetrics.dividerHeight + BananaMenuMetrics.inset * 2
+    }
+
     /// Receives the menu's accent and what closes the menu.
     let content: (Color, @escaping () -> Void) -> AnyView
 
@@ -151,6 +157,7 @@ public struct BananaMenuPage {
         }
     }
 
+    /// `height` is the content's height plus 36 for the title.
     public init(title: String, height: CGFloat, content: @escaping (Color, @escaping () -> Void) -> AnyView) {
         self.title = title
         self.height = height
@@ -172,7 +179,7 @@ public struct BananaMenuSections: View {
     let accent: Color
     let card: Color
     let close: () -> Void
-    @State private var page: BananaMenuPage?
+    @Environment(\.bananaSubmenu) private var submenu
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(sections: [BananaMenuSection], accent: Color, card: Color, close: @escaping () -> Void) {
@@ -183,29 +190,27 @@ public struct BananaMenuSections: View {
     }
 
     public var body: some View {
-        if let page {
-            pageCard(page)
-        } else {
-            let shown = sections.filter { !$0.isEmpty }
-            ForEach(shown.indices, id: \.self) { index in
-                section(shown[index])
-                if index < shown.count - 1, shown[index].hasDivider { BananaMenuDivider() }
-            }
+        let shown = sections.filter { !$0.isEmpty }
+        ForEach(shown.indices, id: \.self) { index in
+            section(shown[index], id: "\(index)")
+            if index < shown.count - 1, shown[index].hasDivider { BananaMenuDivider() }
         }
     }
 
-    private func run(_ command: BananaMenuCommand) {
+    private func run(_ command: BananaMenuCommand, from source: String = "", symbol: String? = nil) {
         switch command {
         case .perform(let action):
             close()
             action()
         case .open(let next):
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { page = next }
+            withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82)) {
+                submenu?.wrappedValue = BananaSubmenu(source: source, symbol: symbol, page: next, close: close)
+            }
         }
     }
 
     @ViewBuilder
-    private func section(_ section: BananaMenuSection) -> some View {
+    private func section(_ section: BananaMenuSection, id: String) -> some View {
         switch section {
         case .actions(let items):
             BananaMenuActions(actions: items.map { item in
@@ -214,7 +219,7 @@ public struct BananaMenuSections: View {
                 }
             }, accent: accent)
         case .days(let title, let items):
-            BananaMenuDays(title: title, choices: items, accent: accent, run: run)
+            BananaMenuDays(title: title, choices: items, accent: accent, id: id) { run($0, from: $1, symbol: $2) }
         case .options(let title, let symbol, let items):
             HStack(spacing: 9) {
                 Image(systemName: symbol)
@@ -238,35 +243,14 @@ public struct BananaMenuSections: View {
             ForEach(items.indices, id: \.self) { index in
                 let item = items[index]
                 BananaMenuRowButton(title: item.title, symbol: item.symbol, dot: item.valueColor, value: item.value,
-                                    opensPage: item.command.page != nil, accent: accent) { run(item.command) }
+                                    opensPage: item.command.page != nil, accent: accent) {
+                    run(item.command, from: "\(id).\(index)", symbol: item.symbol)
+                }
+                    .bananaSubmenuSource("\(id).\(index)")
                     .disabled(!item.enabled)
                     .opacity(item.enabled ? 1 : 0.42)
             }
         }
-    }
-
-    @ViewBuilder
-    private func pageCard(_ page: BananaMenuPage) -> some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { self.page = nil }
-        } label: {
-            HStack(spacing: 9) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(accent)
-                    .frame(width: 18)
-                Text(page.title)
-                    .font(.bananaMenu(12.5, weight: .semibold))
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 8)
-            .frame(height: BananaMenuMetrics.rowHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(BananaMenuRowStyle(tint: accent))
-        .accessibilityHint(BananaMenuTheme.current.backLabel)
-        page.content(accent, close)
-            .padding(.top, 6)
     }
 }
 
@@ -276,7 +260,9 @@ private struct BananaMenuDays: View {
     let title: String
     let choices: [BananaMenuChoice]
     let accent: Color
-    let run: (BananaMenuCommand) -> Void
+    let id: String
+    /// The command, the button it came from, and that button's symbol.
+    let run: (BananaMenuCommand, String, String?) -> Void
 
     var body: some View {
         let days = choices.filter { $0.command.page == nil }
@@ -289,7 +275,7 @@ private struct BananaMenuDays: View {
                     .padding(.leading, 8)
                 Spacer(minLength: 8)
                 ForEach(pages.indices, id: \.self) { index in
-                    Button { run(pages[index].command) } label: {
+                    Button { run(pages[index].command, "\(id).\(index)", pages[index].symbol) } label: {
                         HStack(spacing: 4) {
                             Text(pages[index].title).font(.bananaMenu(11, weight: .semibold))
                             Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .semibold))
@@ -300,12 +286,13 @@ private struct BananaMenuDays: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(BananaMenuRowStyle(tint: accent))
+                    .bananaSubmenuSource("\(id).\(index)")
                 }
             }
             .frame(height: 24)
             HStack(spacing: 4) {
                 ForEach(days.indices, id: \.self) { index in
-                    BananaMenuDayButton(choice: days[index], accent: accent) { run(days[index].command) }
+                    BananaMenuDayButton(choice: days[index], accent: accent) { run(days[index].command, "", nil) }
                 }
             }
         }

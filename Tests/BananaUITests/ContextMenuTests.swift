@@ -56,7 +56,117 @@ final class ContextMenuTests: XCTestCase {
                        rows * 2 + line + inset, "Empty sections take no room")
         let page = BananaMenuPage(title: "Date", height: 340) { _, _ in AnyView(EmptyView()) }
         let row = BananaMenuRow(title: "Date", symbol: "calendar", command: .open(page))
-        XCTAssertEqual(BananaMenuSection.maximumHeight(for: [.rows([row])]), 340 + inset)
+        XCTAssertEqual(BananaMenuSection.maximumHeight(for: [.rows([row])]), 340 - 36 + rows + line + inset)
+    }
+
+    /// A page unfolds over the row that opens it, and its rows and title are clickable
+    /// even where the panel reaches past the menu.
+    func testSubmenuOpensOverItsRowAndGoesBack() async throws {
+        let size = CGSize(width: 380, height: 540)
+        let page = BananaMenuPage.options(title: "Apps", (0..<6).map { index in
+            .init(id: "\(index)", title: "App \(index)", color: .orange, isSelected: index == 1) {
+                self.actions.append("app-\(index)")
+            }
+        })
+        let content = LinearGradient(colors: [.blue, .orange], startPoint: .leading, endPoint: .trailing)
+            .bananaContextMenu(accent: .brown, sections: {
+                [
+                    .rows([
+                        .init(title: "All captures", symbol: "square.grid.2x2", command: .perform { self.actions.append("all") }),
+                        .init(title: "Tags", symbol: "number", command: .open(page)),
+                        .init(title: "Apps", symbol: "macwindow", command: .open(page))
+                    ]),
+                    .actions([.init(title: "Delete", symbol: "trash", destructive: true) {}])
+                ]
+            })
+            .bananaContextMenuHost()
+            .frame(width: size.width, height: size.height)
+
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: 80, y: 80), size: size),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: content)
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        try await settle()
+
+        let row = BananaMenuMetrics.rowHeight
+        let apps = 60 + BananaMenuMetrics.inset + row * 2.5
+        func option(_ index: CGFloat) -> CGFloat { apps + row / 2 + BananaMenuMetrics.dividerHeight + row * (index + 0.5) }
+
+        try await click(40, 60, .rightMouseDown, in: window)
+        try await click(150, apps, in: window)
+        try await settle()
+        try snapshot(window, "submenu")
+        try await click(150, apps, in: window)
+        try await settle()
+        try await click(150, 60 + BananaMenuMetrics.inset + row / 2, in: window)
+        XCTAssertEqual(actions, ["all"], "The title goes back to the menu")
+
+        try await click(40, 60, .rightMouseDown, in: window)
+        try await click(150, apps, in: window)
+        try await settle()
+        try await click(150, 60 + BananaMenuMetrics.inset + row / 2, in: window)
+        XCTAssertEqual(actions, ["all"], "The menu behind only closes the page")
+        try await settle()
+        try await click(150, apps, in: window)
+        try await settle()
+        try await click(150, option(5), in: window)
+        XCTAssertEqual(actions, ["all", "app-5"], "Rows past the menu's edge work")
+    }
+
+    /// Near the window's bottom edge the page moves up just enough to fit.
+    func testSubmenuMovesUpAtTheBottomEdge() async throws {
+        let size = CGSize(width: 380, height: 540)
+        let page = BananaMenuPage.options(title: "Apps", (0..<8).map { index in
+            .init(id: "\(index)", title: "App \(index)", color: .orange, isSelected: false) { self.actions.append("app-\(index)") }
+        })
+        let content = Color.blue
+            .bananaContextMenu(accent: .brown, sections: { [.rows([.init(title: "Apps", symbol: "macwindow", command: .open(page))])] })
+            .bananaContextMenuHost()
+            .frame(width: size.width, height: size.height)
+
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: 80, y: 80), size: size),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: content)
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        try await settle()
+
+        let half = BananaMenuMetrics.rowHeight / 2
+        try await click(40, 520, .rightMouseDown, in: window)
+        try await click(150, 520 - BananaMenuMetrics.inset - half, in: window)
+        try await settle()
+        try snapshot(window, "submenu-bottom")
+        try await click(150, 540 - 8 - BananaMenuMetrics.inset - half, in: window)
+        XCTAssertEqual(actions, ["app-7"], "The last row sits at the window's bottom margin")
+    }
+
+    func testSubmenuStaysInside() {
+        let bounds = BananaMenuBounds(height: 500)
+        func top(_ rowMidY: CGFloat, menuTop: CGFloat, _ height: CGFloat, _ bounds: BananaMenuBounds?) -> CGFloat {
+            BananaSubmenuMetrics.top(rowMidY: rowMidY, height: height, allowed: BananaSubmenuMetrics.allowed(
+                menuTop: menuTop, menuHeight: 200, panelHeight: height, bounds: bounds))
+        }
+        let title = BananaSubmenuMetrics.collapsedHeight / 2
+        XCTAssertEqual(top(100, menuTop: 50, 250, bounds), 100 - title, "Its title covers the row")
+        XCTAssertEqual(top(150, menuTop: 280, 250, bounds), 500 - 8 - 280 - 250, "It moves up to fit")
+        XCTAssertEqual(top(100, menuTop: 50, 900, bounds), 8 - 50, "Too tall starts at the top edge")
+        XCTAssertEqual(top(150, menuTop: 0, 250, nil), 0, "Without bounds it stays within the menu's room")
+    }
+
+    /// Set BANANA_SNAPSHOTS to a folder to look at the menus.
+    private func snapshot(_ window: NSWindow, _ name: String) throws {
+        guard let folder = ProcessInfo.processInfo.environment["BANANA_SNAPSHOTS"] else { return }
+        // The composited window: an offscreen drawing has no glass.
+        let capture = Process()
+        capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        capture.arguments = ["-x", "-o", "-l\(window.windowNumber)", folder + "/" + name + ".png"]
+        try capture.run()
+        capture.waitUntilExit()
     }
 
     func testPlacementStaysInside() {
