@@ -57,6 +57,8 @@ BananaContextMenu(accent: accent, card: card) {
 
 위치는 `BananaMenuPlacement.resolve`가 창 안에 맞추고, 바깥 클릭은 `BananaMenuBackdrop`이 닫습니다.
 
+메뉴를 앱이 만든 창에 띄울 때는 창 높이를 `BananaMenuSection.unfoldedHeight(for:)`까지 잡고 내용에 `.bananaMenuBounds()`를 붙입니다. 그래야 하위 메뉴가 누른 줄 아래로 펼쳐집니다.
+
 ## 디자인 규칙
 
 - 하위 메뉴(`.open`)는 누른 줄에서 두 번째 유리판으로 펼쳐집니다. 그 줄이 제목이 되고 뒤 메뉴는 흐려집니다. 제목이나 뒤 메뉴를 누르면 돌아갑니다.

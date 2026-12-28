@@ -17,6 +17,19 @@ struct BananaMenuBounds {
     var margin: CGFloat = 8
 }
 
+public extension View {
+    /// Put on the area a menu sits in when an app shows it without
+    /// `bananaContextMenuHost`, such as in a window of its own. Submenus then
+    /// unfold anywhere in that area instead of staying over their menu.
+    func bananaMenuBounds(margin: CGFloat = 8) -> some View {
+        GeometryReader { proxy in
+            environment(\.bananaMenuBounds, BananaMenuBounds(height: proxy.size.height, margin: margin))
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .coordinateSpace(name: BananaMenuBounds.coordinateSpace)
+        }
+    }
+}
+
 private struct BananaSubmenuKey: EnvironmentKey {
     static let defaultValue: Binding<BananaSubmenu?>? = nil
 }

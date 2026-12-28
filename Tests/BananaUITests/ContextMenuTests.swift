@@ -145,6 +145,40 @@ final class ContextMenuTests: XCTestCase {
         XCTAssertEqual(actions, ["app-7"], "The last row sits at the window's bottom margin")
     }
 
+    /// An app's own menu window: the last row's page unfolds below it, leaving the menu in view.
+    func testSubmenuUnfoldsInAnAppsOwnWindow() async throws {
+        let page = BananaMenuPage.options(title: "Move to Group", (0..<3).map { index in
+            .init(id: "\(index)", title: "Group \(index)", color: .orange, isSelected: false) { self.actions.append("group-\(index)") }
+        })
+        let sections: [BananaMenuSection] = [
+            .actions([.init(title: "Select All", symbol: "checkmark") {}, .init(title: "Clear", symbol: "xmark") {}]),
+            .rows([.init(title: "Move to Group", symbol: "arrow.right.square", command: .open(page))])
+        ]
+        let row = BananaMenuMetrics.rowHeight, line = BananaMenuMetrics.dividerHeight, inset = BananaMenuMetrics.inset
+        let height = BananaMenuSection.unfoldedHeight(for: sections)
+        XCTAssertEqual(height, row * 2 + line + page.panelHeight)
+        let content = BananaContextMenu(accent: .brown, card: .white) {
+            BananaMenuSections(sections: sections, accent: .brown, card: .white) {}
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .bananaMenuBounds(margin: 0)
+        .frame(width: BananaMenuMetrics.width, height: height)
+
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: BananaMenuMetrics.width, height: height),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: content)
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        try await settle()
+        try await click(150, inset + row * 2.5 + line, in: window)
+        try await settle()
+        try snapshot(window, "own-window")
+        try await click(150, height - inset - row / 2, in: window)
+        XCTAssertEqual(actions, ["group-2"])
+    }
+
     func testSubmenuStaysInside() {
         let bounds = BananaMenuBounds(height: 500)
         func top(_ rowMidY: CGFloat, menuTop: CGFloat, _ height: CGFloat, _ bounds: BananaMenuBounds?) -> CGFloat {

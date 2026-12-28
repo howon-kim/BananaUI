@@ -47,6 +47,31 @@ public enum BananaMenuSection {
             + CGFloat(shown.dropLast().filter(\.hasDivider).count) * BananaMenuMetrics.dividerHeight
         return shown.flatMap(\.pages).map(\.panelHeight).reduce(main + BananaMenuMetrics.inset * 2, max)
     }
+
+    /// The room below the menu's top for every page to unfold downwards from its own row.
+    public static func unfoldedHeight(for sections: [BananaMenuSection]) -> CGFloat {
+        var result = maximumHeight(for: sections)
+        var top = BananaMenuMetrics.inset
+        for section in sections where !section.isEmpty {
+            for (rowMidY, page) in section.pageRows {
+                result = max(result, top + rowMidY - BananaSubmenuMetrics.collapsedHeight / 2 + page.panelHeight)
+            }
+            top += section.height + (section.hasDivider ? BananaMenuMetrics.dividerHeight : 0)
+        }
+        return result
+    }
+
+    /// Pages with the middle of the row that opens each, from the section's top.
+    private var pageRows: [(CGFloat, BananaMenuPage)] {
+        switch self {
+        case .actions, .options: []
+        case .days: pages.map { (12, $0) }
+        case .rows(let items):
+            items.enumerated().compactMap { index, item in
+                item.command.page.map { ((CGFloat(index) + 0.5) * BananaMenuMetrics.rowHeight, $0) }
+            }
+        }
+    }
 }
 
 public enum BananaMenuCommand {
