@@ -85,11 +85,6 @@ enum TestSupport {
         CGWarpMouseCursorPosition(quartz)
         CGAssociateMouseAndMouseCursorPosition(1)
     }
-
-    static func quartzPoint(forAppKit point: NSPoint) -> CGPoint {
-        let height = NSScreen.screens.first?.frame.height ?? 0
-        return CGPoint(x: point.x, y: height - point.y)
-    }
 }
 
 @MainActor
