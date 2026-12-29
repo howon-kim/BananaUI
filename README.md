@@ -1,9 +1,9 @@
 # BananaUI
 
-바나나 앱들이 함께 쓰는 SwiftUI 부품입니다. 컨텍스트 메뉴와 드랍다운 메뉴를 제공합니다. 두 앱 이상이 실제로 쓰는 것만 넣습니다.
+바나나 앱들이 함께 쓰는 SwiftUI 부품입니다. 컨텍스트 메뉴, 드랍다운 메뉴, 노치 아일랜드를 제공합니다. 두 앱 이상이 실제로 쓰는 것만 넣습니다.
 
 - macOS 13, iOS 17 이상. macOS·iOS 26부터는 Liquid Glass, 그 전에는 그림자 있는 카드로 그립니다.
-- 우클릭 처리(`bananaContextMenu`, `bananaContextMenuHost`)는 macOS 전용입니다.
+- 우클릭 처리(`bananaContextMenu`, `bananaContextMenuHost`)와 노치 아일랜드는 macOS 전용입니다.
 - 문구, 글꼴, 색, 메뉴 항목은 앱이 정합니다. 패키지에는 번역이 없습니다.
 
 ## 앱에 넣기
@@ -93,6 +93,42 @@ BananaContextMenu(accent: accent, card: card) {
 위치는 `BananaMenuPlacement.resolve`가 창 안에 맞추고, 바깥 클릭은 `BananaMenuBackdrop`이 닫습니다.
 
 메뉴를 앱이 만든 창에 띄울 때는 창 높이를 `BananaMenuSection.unfoldedHeight(for:)`까지 잡고 내용에 `.bananaMenuBounds()`를 붙입니다. 그래야 하위 메뉴가 누른 줄 아래로 펼쳐집니다.
+
+## 노치 아일랜드
+
+노치에 붙은 막대가 마우스를 올리면 카드로 열립니다. 노치가 없는 화면에서는 위쪽 가운데에 짧은 막대로 나옵니다. 창, 유리 배경, 여닫는 움직임, 하단 버튼은 패키지가 맡고, 카드 내용과 언제 띄우고 닫을지는 앱이 정합니다.
+
+```swift
+let panel = BananaIslandPanel() // 화면마다 하나
+let geometry = BananaIslandGeometry(
+    rest: .bar(showsLine: true), notch: screen.bananaNotchSize,
+    cardWidth: BananaIslandMetrics.cardWidth, screenWidth: screen.frame.width,
+    valueHeight: BananaIslandMetrics.valueHeight(lines: [titleBlockHeight])
+)
+let view = BananaIslandView(state: panel.state, geometry: geometry, expansionChanged: { [weak panel] in
+    panel?.requestExpansion($0, animated: $1)
+}) {
+    BananaIslandLine(fraction: remaining, color: accent) // 닫힌 막대
+} card: {
+    VStack(spacing: 0) {
+        BananaIslandTitleBlock(title: title, accent: accent) { Text(detail) }
+            .frame(height: geometry.valueHeight)
+        BananaIslandFooter([
+            .init(title: "열기", symbol: "calendar", role: .primary, action: open),
+            .init(title: "닫기", symbol: "xmark", action: close)
+        ])
+        .frame(height: BananaIslandMetrics.trayHeight, alignment: .bottom)
+    }
+    .padding(.horizontal, BananaIslandMetrics.horizontalPadding)
+} ears: {
+    EmptyView() // 노치 양옆
+}
+panel.present(view, geometry: geometry, on: screen)
+```
+
+- 카드 높이는 띄우기 전에 `valueHeight`로 정합니다. 뜬 뒤에 창 크기가 바뀌면 깜빡입니다.
+- 글꼴이 메뉴와 다르면 `BananaIslandTheme.current`에 넘깁니다.
+- 아일랜드 안의 호버는 `.onHover` 대신 `BananaHoverTracker`를 씁니다. 포커스를 받지 않는 창이라 `.onHover`가 반응하지 않을 수 있습니다.
 
 ## 디자인 규칙
 
